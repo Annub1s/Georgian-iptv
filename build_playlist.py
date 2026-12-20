@@ -133,4 +133,86 @@ def main():
 
     for item in fetch_freetv_georgia():
         if item[2] not in seen_urls and item[2] not in blacklist:
-            seen_urls.add
+            seen_urls.add(item[2])
+            candidates.append(item)
+
+    if len(candidates) < 3:
+        print(f"[ERROR] Too few channels fetched ({len(candidates)}). Aborting overwrite.")
+        sys.exit(1)
+
+    kept = []
+    offline_list = []
+    online_count = 0
+    geo_count = 0
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        for item, status, reason in executor.map(check_stream, candidates):
+            if status == "online":
+                online_count += 1
+                kept.append(item)
+            elif status == "geo_block":
+                geo_count += 1
+                kept.append(item)
+            else:
+                name = get_channel_name(item[0])
+                offline_list.append((name, item[2], reason))
+
+    offline_count = len(offline_list)
+
+    if len(kept) < 3:
+        print(f"[ERROR] Only {len(kept)} streams passed checks. Keeping previous georgia.m3u.")
+        sys.exit(1)
+
+    with open("georgia.m3u", "w", encoding="utf-8", newline="\n") as out:
+        out.write("#EXTM3U\n")
+        for extinf, opts, url in kept:
+            out.write(f"{extinf}\n")
+            for opt in opts:
+                out.write(f"{opt}\n")
+            out.write(f"{url}\n")
+
+    now_tbilisi = datetime.datetime.now(ZoneInfo("Asia/Tbilisi")).strftime("%Y-%m-%d %H:%M (%Z)")
+
+    if offline_list:
+        offline_rows = "\n".join(
+            f"| {name} | `{reason}` | {url} |"
+            for name, url, reason in sorted(offline_list, key=lambda x: x[0].lower())
+        )
+        offline_section = f"""## Offline Channels (Dropped)
+| Channel | Reason | URL |
+| :--- | :--- | :--- |
+{offline_rows}
+"""
+    else:
+        offline_section = (
+            "## Offline Channels (Dropped)\n"
+            "All checked channels responded online or returned HTTP 403.\n"
+        )
+
+    readme = f"""# Georgian IPTV Playlist
+
+Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.
+
+## Status
+* **Last Updated:** {now_tbilisi}
+* **Total in `georgia.m3u`:** {len(kept)}
+  * Online (from GitHub runner): **{online_count}**
+  * HTTP 403 / Likely Geo-Blocked (kept for Georgian IPs): **{geo_count}**
+* **Dropped (offline/timeout):** {offline_count}
+
+{offline_section}
+## How to Manage
+* Add manual/backup channels in `custom.m3u`.
+* Add broken URLs to ignore in `blacklist.txt`.
+"""
+    with open("README.md", "w", encoding="utf-8", newline="\n") as f:
+        f.write(readme)
+
+    print(
+        f"Done: {len(kept)} kept ({online_count} online, {geo_count} geo-blocked), "
+        f"{offline_count} dropped."
+    )
+
+
+if __name__ == "__main__":
+    main()
