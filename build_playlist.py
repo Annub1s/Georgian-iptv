@@ -42,6 +42,10 @@ def parse_m3u_lines(lines):
             opts = []
     return items
 
+def get_channel_name(extinf):
+    """Extracts the channel name after the last comma in an #EXTINF line."""
+    return extinf.split(",")[-1].strip() if "," in extinf else "Unknown Channel"
+
 
 def fetch_source(url):
     try:
