@@ -83,3 +83,6 @@ def fetch_freetv_georgia(url=FREETV_GEORGIA_MD):
             extinf = f'#EXTINF:-1 group-title="Georgia (Free-TV)",{name}'
             for u in urls:
                 items.append((extinf, [], u))
+    except Exception as exc:
+        print(f"[WARN] Failed to fetch Free-TV Georgia list: {exc}")
+    return items
