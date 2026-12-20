@@ -1,3 +1,6 @@
+git checkout main
+git pull
+cat <<'EOF' > build_playlist.py
 import concurrent.futures
 import datetime
 import os
@@ -11,9 +14,7 @@ M3U_SOURCES = [
     "https://iptv-org.github.io/iptv/countries/ge.m3u",
     "https://iptv-org.github.io/iptv/languages/kat.m3u",
 ]
-
 FREETV_GEORGIA_MD = "https://raw.githubusercontent.com/Free-TV/IPTV/master/lists/georgia.md"
-
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 TIMEOUT = 8
 MAX_WORKERS = 12
@@ -23,78 +24,56 @@ def load_lines(path):
     if not os.path.exists(path):
         return []
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
-        return [
-            line.strip()
-            for line in f
-            if line.strip() and not line.strip().startswith("#")
-        ]
+        return [l.strip() for l in f if l.strip() and not l.strip().startswith("#")]
 
 
 def parse_m3u_lines(lines):
-    """Returns list of (extinf_line, extra_opts_list, stream_url)."""
-    items = []
-    extinf = None
-    opts = []
+    items, extinf, opts = [], None, []
     for raw in lines:
         line = raw.strip()
         if line.startswith("#EXTINF"):
-            extinf = line
-            opts = []
+            extinf, opts = line, []
         elif line.startswith("#EXTVLCOPT") or line.startswith("#KODIPROP"):
             if extinf:
                 opts.append(line)
         elif line.startswith("http") and extinf:
             items.append((extinf, opts, line))
-            extinf = None
-            opts = []
+            extinf, opts = None, []
     return items
 
 
 def get_channel_name(extinf):
-    """Extracts the channel name after the last comma in an #EXTINF line."""
     return extinf.split(",")[-1].strip() if "," in extinf else "Unknown Channel"
 
 
-def fetch_m3u_source(url):
+def fetch_url_text(url, timeout=15):
     try:
         req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return parse_m3u_lines(resp.read().decode("utf-8", errors="ignore").splitlines())
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read().decode("utf-8", errors="ignore")
     except Exception as exc:
-        print(f"[WARN] Failed to fetch {url}: {exc}")
-        return []
+        print(f"[WARN] Fetch failed {url}: {exc}")
+        return ""
 
 
-def fetch_freetv_georgia(url=FREETV_GEORGIA_MD):
-    """Extracts direct HLS (.m3u8) links from Free-TV/IPTV's lists/georgia.md."""
+def fetch_freetv_georgia():
+    text = fetch_url_text(FREETV_GEORGIA_MD)
     items = []
-    try:
-        req = urllib.request.Request(url, headers=HEADERS)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            text = resp.read().decode("utf-8", errors="ignore")
-        for line in text.splitlines():
-            if not line.startswith("|"):
-                continue
-            urls = re.findall(r"https?://[^\s\)\>|]+\.m3u8[^\s\)\>|]*", line)
-            if not urls:
-                continue
-            cols = [c.strip() for c in line.strip("|").split("|")]
-            name = re.sub(r"[*_`]", "", cols[1] if len(cols) > 1 else "Georgia Channel").strip()
-            extinf = f'#EXTINF:-1 group-title="Georgia (Free-TV)",{name}'
-            for u in urls:
-                items.append((extinf, [], u))
-    except Exception as exc:
-        print(f"[WARN] Failed to fetch Free-TV Georgia list: {exc}")
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        urls = re.findall(r"https?://[^\s\)\>|]+\.m3u8[^\s\)\>|]*", line)
+        if not urls:
+            continue
+        cols = [c.strip() for c in line.strip("|").split("|")]
+        name = re.sub(r"[*_`]", "", cols[1] if len(cols) > 1 else "Georgia Channel").strip()
+        extinf = f'#EXTINF:-1 group-title="Georgia (Free-TV)",{name}'
+        for u in urls:
+            items.append((extinf, [], u))
     return items
 
 
 def check_stream(item):
-    """
-    Returns (item, status, reason) where status is:
-      'online'     -> HTTP 2xx/3xx
-      'geo_block'  -> HTTP 403 (kept so Georgian IPs can still play it)
-      'offline'    -> 404, 5xx, timeout, or connection error
-    """
     extinf, opts, url = item
     for method in ("HEAD", "GET"):
         try:
@@ -115,8 +94,7 @@ def check_stream(item):
 
 def main():
     blacklist = set(load_lines("blacklist.txt"))
-    candidates = []
-    seen_urls = set()
+    candidates, seen_urls = [], set()
 
     if os.path.exists("custom.m3u"):
         with open("custom.m3u", "r", encoding="utf-8", errors="ignore") as f:
@@ -126,7 +104,7 @@ def main():
                     candidates.append(item)
 
     for src in M3U_SOURCES:
-        for item in fetch_m3u_source(src):
+        for item in parse_m3u_lines(fetch_url_text(src).splitlines()):
             if item[2] not in seen_urls and item[2] not in blacklist:
                 seen_urls.add(item[2])
                 candidates.append(item)
@@ -137,16 +115,14 @@ def main():
             candidates.append(item)
 
     if len(candidates) < 3:
-        print(f"[ERROR] Too few channels fetched ({len(candidates)}). Aborting overwrite.")
+        print(f"[ERROR] Too few channels fetched ({len(candidates)}).")
         sys.exit(1)
 
-    kept = []
-    offline_list = []
-    online_count = 0
-    geo_count = 0
+    kept, offline_list = [], []
+    online_count = geo_count = 0
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        for item, status, reason in executor.map(check_stream, candidates):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
+        for item, status, reason in ex.map(check_stream, candidates):
             if status == "online":
                 online_count += 1
                 kept.append(item)
@@ -154,13 +130,10 @@ def main():
                 geo_count += 1
                 kept.append(item)
             else:
-                name = get_channel_name(item[0])
-                offline_list.append((name, item[2], reason))
-
-    offline_count = len(offline_list)
+                offline_list.append((get_channel_name(item[0]), item[2], reason))
 
     if len(kept) < 3:
-        print(f"[ERROR] Only {len(kept)} streams passed checks. Keeping previous georgia.m3u.")
+        print(f"[ERROR] Only {len(kept)} streams passed checks.")
         sys.exit(1)
 
     with open("georgia.m3u", "w", encoding="utf-8", newline="\n") as out:
@@ -172,47 +145,39 @@ def main():
             out.write(f"{url}\n")
 
     now_tbilisi = datetime.datetime.now(ZoneInfo("Asia/Tbilisi")).strftime("%Y-%m-%d %H:%M (%Z)")
-
     if offline_list:
-        offline_rows = "\n".join(
-            f"| {name} | `{reason}` | {url} |"
-            for name, url, reason in sorted(offline_list, key=lambda x: x[0].lower())
+        rows = "\n".join(
+            f"| {n} | `{r}` | {u} |"
+            for n, u, r in sorted(offline_list, key=lambda x: x[0].lower())
         )
-        offline_section = f"""## Offline Channels (Dropped)
-| Channel | Reason | URL |
-| :--- | :--- | :--- |
-{offline_rows}
-"""
+        offline_section = f"## Offline Channels (Dropped)\n| Channel | Reason | URL |\n| :--- | :--- | :--- |\n{rows}\n"
     else:
-        offline_section = (
-            "## Offline Channels (Dropped)\n"
-            "All checked channels responded online or returned HTTP 403.\n"
-        )
+        offline_section = "## Offline Channels (Dropped)\nAll checked channels responded online or returned HTTP 403.\n"
 
-    readme = f"""# Georgian IPTV Playlist
-
-Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.
-
-## Status
-* **Last Updated:** {now_tbilisi}
-* **Total in `georgia.m3u`:** {len(kept)}
-  * Online (from GitHub runner): **{online_count}**
-  * HTTP 403 / Likely Geo-Blocked (kept for Georgian IPs): **{geo_count}**
-* **Dropped (offline/timeout):** {offline_count}
-
-{offline_section}
-## How to Manage
-* Add manual/backup channels in `custom.m3u`.
-* Add broken URLs to ignore in `blacklist.txt`.
-"""
+    readme = (
+        "# Georgian IPTV Playlist\n\n"
+        "Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.\n\n"
+        "## Status\n"
+        f"* **Last Updated:** {now_tbilisi}\n"
+        f"* **Total in `georgia.m3u`:** {len(kept)}\n"
+        f"  * Online (from GitHub runner): **{online_count}**\n"
+        f"  * HTTP 403 / Likely Geo-Blocked (kept for Georgian IPs): **{geo_count}**\n"
+        f"* **Dropped (offline/timeout):** {len(offline_list)}\n\n"
+        f"{offline_section}\n"
+        "## How to Manage\n"
+        "* Add manual/backup channels in `custom.m3u`.\n"
+        "* Add broken URLs to ignore in `blacklist.txt`.\n"
+    )
     with open("README.md", "w", encoding="utf-8", newline="\n") as f:
         f.write(readme)
 
-    print(
-        f"Done: {len(kept)} kept ({online_count} online, {geo_count} geo-blocked), "
-        f"{offline_count} dropped."
-    )
+    print(f"Done: {len(kept)} kept ({online_count} online, {geo_count} geo-blocked), {len(offline_list)} dropped.")
 
 
 if __name__ == "__main__":
     main()
+EOF
+python3 -m py_compile build_playlist.py
+git add build_playlist.py
+git commit -m "Fix syntax error in build_playlist.py"
+git push
