@@ -23,7 +23,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-
+      - name: Debug script around line 85
+        run: |
+          git rev-parse --short HEAD
+          nl -ba build_playlist.py | sed -n '65,100p'
+          
       - name: Build and verify playlist
         run: python3 -u build_playlist.py
 
