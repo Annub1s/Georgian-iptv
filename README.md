@@ -1,6 +1,6 @@
 # Georgian IPTV Playlist
 
-Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.
+Auto-updated M3U playlist for standard IPTV players.
 
 ## Status
 * **Last Updated:** 2026-12-20 17:41 (+04)
