@@ -17,30 +17,22 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Debug script around line 85
-        run: |
-          git rev-parse --short HEAD
-          nl -ba build_playlist.py | sed -n '65,100p'
-          
+
       - name: Build and verify playlist
-        run: python3 -u build_playlist.py
+        run: python3 build_playlist.py
 
       - name: Commit updated files
         run: |
-          set -e
           git config user.name "PlaylistBot"
           git config user.email "playlistbot@users.noreply.github.com"
           git add georgia.m3u README.md
           if ! git diff --staged --quiet; then
             git commit -m "Auto-update georgia.m3u and status"
-            git pull --rebase --autostash origin HEAD || true
             git push
-          else
-            echo "No changes to commit."
           fi
