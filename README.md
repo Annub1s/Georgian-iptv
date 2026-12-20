@@ -3,7 +3,7 @@
 Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.
 
 ## Status
-* **Last Updated:** 2026-12-20 16:24 (+04)
+* **Last Updated:** 2026-12-20 16:33 (+04)
 * **Total in `georgia.m3u`:** 17
   * Online (from GitHub runner): **17**
   * HTTP 403 / Likely Geo-Blocked (kept for Georgian IPs): **0**
