@@ -2,8 +2,13 @@ name: Update Georgian IPTV Playlist
 
 on:
   schedule:
-    - cron: "0 */12 * * *"
+    - cron: "15 4,16 * * *"
+      timezone: "Asia/Tbilisi"
   workflow_dispatch:
+
+concurrency:
+  group: update-playlist
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -19,15 +24,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build playlist
+      - name: Build and verify playlist
         run: python3 build_playlist.py
 
-      - name: Commit and push if changed
+      - name: Commit updated files
         run: |
           git config user.name "PlaylistBot"
           git config user.email "playlistbot@users.noreply.github.com"
-          git add georgia.m3u
+          git add georgia.m3u README.md
           if ! git diff --staged --quiet; then
-            git commit -m "Auto-update georgia.m3u"
+            git commit -m "Auto-update georgia.m3u and status"
             git push
           fi
