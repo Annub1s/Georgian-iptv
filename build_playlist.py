@@ -42,6 +42,7 @@ def parse_m3u_lines(lines):
             opts = []
     return items
 
+
 def get_channel_name(extinf):
     """Extracts the channel name after the last comma in an #EXTINF line."""
     return extinf.split(",")[-1].strip() if "," in extinf else "Unknown Channel"
@@ -59,7 +60,7 @@ def fetch_source(url):
 
 def check_stream(item):
     """
-    Returns (item, status) where status is:
+    Returns (item, status, reason) where status is:
       'online'     -> HTTP 2xx/3xx
       'geo_block'  -> HTTP 403 (kept so Georgian IPs can still play it)
       'offline'    -> 404, 5xx, timeout, or connection error
@@ -70,16 +71,16 @@ def check_stream(item):
             req = urllib.request.Request(url, headers=HEADERS, method=method)
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
                 if 200 <= resp.status < 400:
-                    return item, "online"
+                    return item, "online", f"HTTP {resp.status}"
         except urllib.error.HTTPError as e:
             if e.code == 403:
-                return item, "geo_block"
+                return item, "geo_block", "HTTP 403"
             if e.code == 405 and method == "HEAD":
                 continue  # Retry with GET if HEAD isn't allowed
-            return item, "offline"
-        except Exception:
-            return item, "offline"
-    return item, "offline"
+            return item, "offline", f"HTTP {e.code}"
+        except Exception as e:
+            return item, "offline", type(e).__name__
+    return item, "offline", "Unknown error"
 
 
 def main():
@@ -109,12 +110,12 @@ def main():
 
     # 3. Run concurrent health checks
     kept = []
+    offline_list = []
     online_count = 0
     geo_count = 0
-    offline_count = 0
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        for item, status in executor.map(check_stream, candidates):
+        for item, status, reason in executor.map(check_stream, candidates):
             if status == "online":
                 online_count += 1
                 kept.append(item)
@@ -122,7 +123,10 @@ def main():
                 geo_count += 1
                 kept.append(item)
             else:
-                offline_count += 1
+                name = get_channel_name(item[0])
+                offline_list.append((name, item[2], reason))
+
+    offline_count = len(offline_list)
 
     # Guard against wiping georgia.m3u if GitHub runner loses outbound connectivity
     if len(kept) < 3:
@@ -138,8 +142,22 @@ def main():
                 out.write(f"{opt}\n")
             out.write(f"{url}\n")
 
-    # 5. Update README.md status summary
+    # 5. Update README.md status summary + offline report
     now_tbilisi = datetime.datetime.now(ZoneInfo("Asia/Tbilisi")).strftime("%Y-%m-%d %H:%M (%Z)")
+
+    if offline_list:
+        offline_rows = "\n".join(
+            f"| {name} | `{reason}` | {url} |"
+            for name, url, reason in sorted(offline_list, key=lambda x: x[0].lower())
+        )
+        offline_section = f"""## Offline Channels (Dropped)
+| Channel | Reason | URL |
+| :--- | :--- | :--- |
+{offline_rows}
+"""
+    else:
+        offline_section = "## Offline Channels (Dropped)\nAll checked channels responded online or returned HTTP 403.\n"
+
     readme = f"""# Georgian IPTV Playlist
 
 Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.
@@ -151,6 +169,7 @@ Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.
   * HTTP 403 / Likely Geo-Blocked (kept for Georgian IPs): **{geo_count}**
 * **Dropped (offline/timeout):** {offline_count}
 
+{offline_section}
 ## How to Manage
 * Add manual/backup channels in `custom.m3u`.
 * Add broken URLs to ignore in `blacklist.txt`.
