@@ -86,3 +86,51 @@ def fetch_freetv_georgia(url=FREETV_GEORGIA_MD):
     except Exception as exc:
         print(f"[WARN] Failed to fetch Free-TV Georgia list: {exc}")
     return items
+
+
+def check_stream(item):
+    """
+    Returns (item, status, reason) where status is:
+      'online'     -> HTTP 2xx/3xx
+      'geo_block'  -> HTTP 403 (kept so Georgian IPs can still play it)
+      'offline'    -> 404, 5xx, timeout, or connection error
+    """
+    extinf, opts, url = item
+    for method in ("HEAD", "GET"):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS, method=method)
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                if 200 <= resp.status < 400:
+                    return item, "online", f"HTTP {resp.status}"
+        except urllib.error.HTTPError as e:
+            if e.code == 403:
+                return item, "geo_block", "HTTP 403"
+            if e.code == 405 and method == "HEAD":
+                continue
+            return item, "offline", f"HTTP {e.code}"
+        except Exception as e:
+            return item, "offline", type(e).__name__
+    return item, "offline", "Unknown error"
+
+
+def main():
+    blacklist = set(load_lines("blacklist.txt"))
+    candidates = []
+    seen_urls = set()
+
+    if os.path.exists("custom.m3u"):
+        with open("custom.m3u", "r", encoding="utf-8", errors="ignore") as f:
+            for item in parse_m3u_lines(f.read().splitlines()):
+                if item[2] not in seen_urls and item[2] not in blacklist:
+                    seen_urls.add(item[2])
+                    candidates.append(item)
+
+    for src in M3U_SOURCES:
+        for item in fetch_m3u_source(src):
+            if item[2] not in seen_urls and item[2] not in blacklist:
+                seen_urls.add(item[2])
+                candidates.append(item)
+
+    for item in fetch_freetv_georgia():
+        if item[2] not in seen_urls and item[2] not in blacklist:
+            seen_urls.add
