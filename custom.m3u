@@ -7,3 +7,11 @@ https://tv.cdn.xsg.ge/gpb-2tv/tracks-v1a1/mono.m3u8
 https://c4635.cdn.xsg.ge/c4635/TVFormula/tracks-v1a1/mono.m3u8
 #EXTINF:-1 group-title="News",Palitra News
 https://livestream.palitra.ge/hls/palitratv/index.m3u8
+#EXTINF:-1 tvg-id="TVPirveli.ge@SD" group-title="Georgia",TV Pirveli
+http://dvrfl05.bozztv.com/gin-tvpirveli/index.m3u8
+#EXTINF:-1 tvg-id="Rustavi2.ge" group-title="Georgia",Rustavi 2 (Mirror 1)
+http://hls.t.stream-dns.net/hls/rustavi2/rustavi2.m3u8
+#EXTINF:-1 tvg-id="Rustavi2.ge" group-title="Georgia",Rustavi 2 (Mirror 2)
+http://md-store4.tulix.tv/rustavi2/index.m3u8
+#EXTINF:-1 tvg-id="Rustavi2.ge" group-title="Georgia",Rustavi 2 (Mirror 3)
+http://r2.t.stream-dns.net/hls/rustavi2/rustavi2.m3u8
