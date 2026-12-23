@@ -3,16 +3,16 @@
 Auto-updated M3U playlist for **OpenTVProject** and standard IPTV players.
 
 ## Status
-* **Last Updated:** 2026-12-22 23:33 (+04)
-* **Total in `georgia.m3u`:** 17
-  * Online (from GitHub runner): **17**
+* **Last Updated:** 2026-12-23 09:53 (+04)
+* **Total in `georgia.m3u`:** 13
+  * Online (from GitHub runner): **13**
   * HTTP 403 / Likely Geo-Blocked (kept for Georgian IPs): **0**
 * **Dropped (offline/timeout):** 4
 
 ## Offline Channels (Dropped)
 | Channel | Reason | URL |
 | :--- | :--- | :--- |
-| CBC [Geo-blocked] | `URLError` | http://185.118.50.218/cbc/video.m3u8 |
+| CBC (Azerbaijan) [Geo-blocked] | `URLError` | http://185.118.50.218/cbc/video.m3u8 |
 | Euronews Georgia | `HTTP 404` | http://nue01-edge01.itdc.ge/euronewsgeorgia/mpegts |
 | Rustavi 2 | `HTTP 404` | http://nue01-edge01.itdc.ge/rustavi2hqnew/mpegts |
 | TV Pirveli | `HTTP 404` | http://nue01-edge01.itdc.ge/pirvelitv/mpegts |
